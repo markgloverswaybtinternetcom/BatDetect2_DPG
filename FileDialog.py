@@ -165,7 +165,8 @@ class FileDialog():
             dpg.configure_item(self.UpDirButton, show=True)            
             self.IsRoostDir = False
         files = [os.path.join(dir, f) for f in os.listdir(dir) if f != "ann"]
-        files.sort(key=os.path.getctime, reverse=True)
+        if dir.endswith('Downloads'):
+            files.sort(key=os.path.getctime, reverse=True)
         self.DisplayFiles(files)
         dpg.set_value(self.CurrentDirectoryText, dir)
     
