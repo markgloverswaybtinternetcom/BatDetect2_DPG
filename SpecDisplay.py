@@ -549,12 +549,12 @@ class SpecDisplay():
         """Starts playing sound in external process in time with vertical line cursor on spectrogram"""
         print(f"PlaySoundAndProgress {len(recording)=} {recording[0]=}{SampleRate=} {speed=}")
         if self.soundLine is not None:
-            self.soundLine = None
             self.SoundProcess.terminate()
             try:
-                dpg.delete_item(main.soundLine) 
+                dpg.delete_item(self.soundLine) 
             except Exception as error:
                 print(colorama.Fore.RED + f"PlaySoundAndProgress An exception occurred: {error}" + colorama.Fore.RESET)
+            self.soundLine = None
         
         temp = os.path.join(os.getcwd(), "Resources", "temp.wav") # needs full path
         soundfile.write(temp, recording, int(SampleRate)) 
