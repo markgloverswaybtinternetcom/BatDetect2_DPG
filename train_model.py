@@ -542,13 +542,6 @@ def build_class_weight_vector(class_names, class_weight_dict, device):
         weights.append(class_weight_dict[name])
     # Return as a torch tensor with NO grad
     return torch.tensor(weights, dtype=torch.float32).to(device)
-
-def get_consistency_weight(epoch):
-    if epoch < 200: return 0.0
-    elif epoch < 300: return 0.1
-    elif epoch < 400: return 0.2
-    elif epoch < 500: return 0.35
-    else: return 0.35
     
 class Trainer():
     def __init__(self, device, class_names, class_weight_vector, ip_height, len_train_loader, model_num, refine_checkpoint=None, refine_run=None, debug=None):
@@ -595,6 +588,14 @@ class Trainer():
         self.species_diff_scale = 1.05
         self.att_weight = 0.025
 
+    def get_consistency_weight(self, epoch):
+        if self.refine_mode: return 0.35
+        if epoch < 200: return 0.0
+        elif epoch < 300: return 0.1
+        elif epoch < 400: return 0.2
+        elif epoch < 500: return 0.35
+        else: return 0.35
+
     def loss_fun(self, outputs, target_det, target_size, target_class_minus1):
         global CONSISTENCY_LOSS_WEIGHT
         # --- Detection + size loss ---
@@ -637,7 +638,7 @@ class Trainer():
         # --- Final consistency loss (time-based) ---
         raw_consistency_time = (species_diff_time * pair_weight_time * pair_mask_time).sum() / pair_mask_time.sum().clamp(min=1)
         # --- Global consistency weight schedule ---
-        CONSISTENCY_LOSS_WEIGHT = get_consistency_weight(self.epoch)
+        CONSISTENCY_LOSS_WEIGHT = self.get_consistency_weight(self.epoch)
         
         logits_mean = float(outputs.pred_class_un_norm.mean().item())
         if logits_mean > -9.0:
