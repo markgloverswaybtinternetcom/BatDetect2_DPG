@@ -7,6 +7,6 @@ if not "%~1"=="" (
 )
 
 :loop
-	uv run "%~dp0train_model.py" "%~dp0TrainingData" "%~dp0ValidationData"  "%MODEL%" --lr 0.00005 --patience 30
+	uv run "%~dp0train_model.py" "%~dp0TrainingData" "%~dp0ValidationData"  "%MODEL%" --lr 0.00005 --patience 80
 goto loop
 pause
