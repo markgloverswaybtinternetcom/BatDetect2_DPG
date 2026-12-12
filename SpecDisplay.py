@@ -12,7 +12,7 @@ from EchoMeter import EchoMeter
 numpy.set_printoptions(precision=3, suppress=True)
 numpy.set_printoptions(threshold=sys.maxsize)
 
-MIN_FREQ_KHZ = 0; MAX_FREQ_KHZ = 125; STD_SAMPLING = 250000; MAX_PLAY_RATE = 40000; MAX_PLAY_SEC = 30; LOUDNESS = 15
+MIN_FREQ_KHZ = 0; MAX_FREQ_KHZ = 125; STD_SAMPLING = 250000; MIN_ULTRASOUND = 50000; MAX_PLAY_RATE = 40000; MAX_PLAY_SEC = 30; LOUDNESS = 15
 NFFT = 512; RELATIVE_HOP_LENGTH = 0.5 # spectogram settings
 ZOOM_NFFT = 2048; ZOOM_WIN_LENGTH = 256; ZOOM_HOP_LENGTH = 128
 PSD_WIDTH = 80;  SLIDER_W = 17; AMP_HT=80; SCROLL_HT=19; BUTTON_HT=19; STATUS_HT=24; SPACING=7; HEADER=30; COLOR_SCALE_W=55
@@ -162,14 +162,15 @@ class SpecDisplay():
             colours.append([r, g, b])
         return colours
         
-    def GenerateYtickLabels(self):
+    def GenerateYtickLabels(self, min=MIN_FREQ_KHZ, max=MAX_FREQ_KHZ , tick_step=1, label_step=5):
         """Generates standard frequency labels"""
         x = 0
         YtickLabels = list([])
-        for y in range(25):
-            f = y * 5
-            if f == round(f/10)*10: tick = (f"{f:.0f}", float(f))
-            else: tick = ("", float(f))                
+        num_steps = math.ceil((MAX_FREQ_KHZ - MIN_FREQ_KHZ) / tick_step)
+        for y in range(num_steps):
+            f = y * tick_step
+            if f == round(f/label_step)*label_step: tick = (f"{f:.0f}", float(f))
+            else: tick = ("", float(f))          
             YtickLabels.append(tick)
         return tuple(YtickLabels)
         
@@ -286,11 +287,15 @@ class SpecDisplay():
         else: self.maxT = self.minT + self.Range
         dpg.set_value(self.ScrollBar, self.minT)
         
-        self.DisplaySpectogram()
-        if self.sample_rate < 50000:
+        if self.sample_rate < MIN_ULTRASOUND:
             self.Status(f"Sample rate = {self.sample_rate / 1000:.1f}kHz FILE NOT ULTRASONIC")
             dpg.configure_item(self.TimeExpandbutton, show=True)
-        else: dpg.configure_item(self.TimeExpandbutton, show=False)
+            self.maxF = MIN_ULTRASOUND / 2000
+        else:
+            if self.maxF == MIN_ULTRASOUND / 2000: 
+                self.maxF = MAX_FREQ_KHZ
+            dpg.configure_item(self.TimeExpandbutton, show=False)
+        self.DisplaySpectogram()
     
     def TruncateFile(self, maxT):
         self.SoundFile.seek(0)
