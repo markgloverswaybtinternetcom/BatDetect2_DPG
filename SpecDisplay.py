@@ -37,7 +37,8 @@ class SpecDisplay():
         self.colours = self.GenerateSpectrum()
         self.colormapRegistry = dpg.add_colormap_registry(label="Colormap Registry")
         self.colorMap = dpg.add_colormap(self.colours, qualitative=True, parent=self.colormapRegistry)
-        YtickLabels = self.GenerateYtickLabels()        
+        YtickLabels = self.GenerateYtickLabels()
+        BlankLabels = (('',0.0), ('',10.0))
         self.minT = config["minT"]; self.maxT = config["maxT"]; self.dir = config["dir"]; self.file = config["file"]        
         self.EditMode = config["EditMode"]
         self.timeStep = self.Range = float(config["Range"]) 
@@ -53,6 +54,7 @@ class SpecDisplay():
             with dpg.plot(height=-1, label="Power", no_menus=False, width=PSD_WIDTH * config["scale"], crosshairs=True) as self.psdPlot:
                 self.psdXaxis = dpg.add_plot_axis(dpg.mvXAxis, label="", no_gridlines=True)
                 self.psdYaxis = dpg.add_plot_axis(dpg.mvYAxis, no_tick_labels=True, no_gridlines=False, foreground_grid=True)
+                dpg.set_axis_ticks(self.psdXaxis, BlankLabels)
                 dpg.set_axis_ticks(self.psdYaxis, YtickLabels)
             with dpg.plot(label="Spectogram", height=-1, width=-1, crosshairs=True, pan_button=-1, pan_mod=2, box_select_button=dpg.mvMouseButton_Left, no_menus=True)as self.specPlot:
                 self.specXaxis = dpg.add_plot_axis(dpg.mvXAxis, label="Time seconds", tick_format="%.3f", foreground_grid=True)
@@ -162,7 +164,7 @@ class SpecDisplay():
             colours.append([r, g, b])
         return colours
         
-    def GenerateYtickLabels(self, min=MIN_FREQ_KHZ, max=MAX_FREQ_KHZ , tick_step=1, label_step=5):
+    def GenerateYtickLabels(self, min=MIN_FREQ_KHZ, max=MAX_FREQ_KHZ , tick_step=5, label_step=5):
         """Generates standard frequency labels"""
         x = 0
         YtickLabels = list([])
