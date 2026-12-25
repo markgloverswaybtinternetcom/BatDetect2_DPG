@@ -82,7 +82,7 @@ class SpecDisplay():
                     self.showSpeciesCombo = dpg.add_combo(label="Find Species", show=False, width=180 * config["scale"], callback=self.ShowSpeciesCombo_changed)
                     self.ClassifyLabel = dpg.add_text(color= (0, 200, 0, 255))                
         # style for the GUI elements
-        with dpg.theme() as lBlueButton_theme:
+        with dpg.theme() as self.lBlueButton_theme:
             with dpg.theme_component(dpg.mvAll):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 175, 255), category=dpg.mvThemeCat_Core)
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (0, 0, 115, 255), category=dpg.mvThemeCat_Core)
@@ -107,9 +107,9 @@ class SpecDisplay():
         with dpg.theme() as maxSlider_theme:
             with dpg.theme_component(dpg.mvAll):
                 dpg.add_theme_color(dpg.mvThemeCol_SliderGrab, self.colours[255], category=dpg.mvThemeCat_Core)                
-        dpg.bind_item_theme(PlaySoundbutton, lBlueButton_theme)
-        dpg.bind_item_theme(self.SaveSoundbutton, lBlueButton_theme)
-        dpg.bind_item_theme(self.TimeExpandbutton, lBlueButton_theme)
+        dpg.bind_item_theme(PlaySoundbutton, self.lBlueButton_theme)
+        dpg.bind_item_theme(self.SaveSoundbutton, self.lBlueButton_theme)
+        dpg.bind_item_theme(self.TimeExpandbutton, self.lBlueButton_theme)
         dpg.bind_item_theme(self.showSpeciesCombo, orangeText_theme) 
         dpg.bind_item_theme(self.MinSlider, minSlider_theme)
         dpg.bind_item_theme(self.MaxSlider, maxSlider_theme)
@@ -525,15 +525,16 @@ class SpecDisplay():
         """Saves sound being displayed in spectrogram, expanding it to the user selected rate"""
         file,_ = os.path.splitext(self.file)
         species = self.species.replace("?","Q")
-        if dpg.get_value(self.PlaySpeedCombo) == "1/10":
+        if dpg.get_item_theme(self.SaveSoundbutton) == self.lBlueButton_theme:
+            print("saveSound_click lBlueButton_theme")
+        if dpg.get_value(self.PlaySpeedCombo) == "1/10" and dpg.get_item_theme(self.SaveSoundbutton) == self.lBlueButton_theme:
             filepath = os.path.join(self.dir, file + f"_{round(self.minT*1000)}ms_{species}_TE.wav")
-            loud = self.Recording * 10
+            volume = eval(dpg.get_value(self.VolumeCombo))
+            loud = self.Recording * volume
             soundfile.write(filepath, loud, round(self.sample_rate / 10)) 
             self.Status(f"Time expanded audio saved as '{filepath}'") 
         else:
             wholeFile,_ = os.path.splitext(self.file)
-            #undashed = wholeFile.split('-')
-            #if len(undashed) > 2: wholeFile = undashed[0] + "-" + undashed[1] # remove location and author
             partFile = wholeFile + f"_{round(self.minT*1000)}ms_{species}.wav"
             filepath = os.path.join(self.dir, partFile)
             soundfile.write(filepath, self.Recording, self.sample_rate)

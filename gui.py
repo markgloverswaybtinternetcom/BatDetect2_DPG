@@ -782,9 +782,10 @@ class MainWindow():
         dpg.configure_item(self.AssignCallTypeCombo, show=showAssign)
         dpg.configure_item(self.TruncateFileEnd, show=showAssign)
         dpg.configure_item(self.DeleteFile, show=showAssign)
-        if self.EditMode == "Train":
-            dpg.set_value(self.SpecDisplay1.PlaySpeedCombo, "1")        
+        if self.EditMode == "Train":      
             dpg.bind_item_theme(self.SpecDisplay1.SaveSoundbutton, self.magentaButton_theme)
+        else:
+            dpg.bind_item_theme(self.SpecDisplay1.SaveSoundbutton, self.SpecDisplay1.lBlueButton_theme)
 
 
     def SpeciesLanguageCombo_changed(self, sender, app_data, user_data):
