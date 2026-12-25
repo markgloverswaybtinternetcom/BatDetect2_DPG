@@ -12,7 +12,7 @@ from EchoMeter import EchoMeter
 numpy.set_printoptions(precision=3, suppress=True)
 numpy.set_printoptions(threshold=sys.maxsize)
 
-MIN_FREQ_KHZ = 0; MAX_FREQ_KHZ = 125; STD_SAMPLING = 250000; MIN_ULTRASOUND = 50000; MAX_PLAY_RATE = 40000; MAX_PLAY_SEC = 30; LOUDNESS = 15
+MIN_FREQ_KHZ = 0; MAX_FREQ_KHZ = 125; STD_SAMPLING = 250000; MAX_AUDIO = 20000; MIN_ULTRASOUND_SR = MAX_AUDIO * 2.5; MAX_PLAY_SEC = 30
 NFFT = 512; RELATIVE_HOP_LENGTH = 0.5 # spectogram settings
 ZOOM_NFFT = 2048; ZOOM_WIN_LENGTH = 256; ZOOM_HOP_LENGTH = 128
 PSD_WIDTH = 80;  SLIDER_W = 17; AMP_HT=80; SCROLL_HT=19; BUTTON_HT=19; STATUS_HT=24; SPACING=7; HEADER=30; COLOR_SCALE_W=55
@@ -75,7 +75,8 @@ class SpecDisplay():
                 self.sliderWidth = config["width"] - 40 - PSD_WIDTH
                 with dpg.group(horizontal=True, height=SCROLL_HT * config["scale"]):
                     PlaySoundbutton = dpg.add_button(label="Play Sound", callback=self.PlaySound)
-                    self.PlaySpeedCombo = dpg.add_combo(label="Speed", items=("1", "1/2", "1/5", "1/10", "1/20"), width=66*config["scale"], default_value=f"1/10")
+                    self.PlaySpeedCombo = dpg.add_combo(label="Speed", items=("1", "1/2", "1/5", "1/10", "1/20"), width=50*config["scale"], default_value=f"1/10")
+                    self.VolumeCombo = dpg.add_combo(label="Volume", items=(".5", "1", "5", "10", "15", "20", "30"), width=37*config["scale"], default_value=f"15")
                     self.SaveSoundbutton = dpg.add_button(label="Save Sound",  callback=self.saveSound_click)
                     self.TimeExpandbutton = dpg.add_button(label="Time Expand", show=False, callback=self.timeExpand_click)
                     self.showSpeciesCombo = dpg.add_combo(label="Find Species", show=False, width=180 * config["scale"], callback=self.ShowSpeciesCombo_changed)
@@ -289,12 +290,12 @@ class SpecDisplay():
         else: self.maxT = self.minT + self.Range
         dpg.set_value(self.ScrollBar, self.minT)
         
-        if self.sample_rate < MIN_ULTRASOUND:
+        if self.sample_rate < MIN_ULTRASOUND_SR:
             self.Status(f"Sample rate = {self.sample_rate / 1000:.1f}kHz FILE NOT ULTRASONIC")
             dpg.configure_item(self.TimeExpandbutton, show=True)
-            self.maxF = MIN_ULTRASOUND / 2000
+            self.maxF = self.sample_rate / 2000
         else:
-            if self.maxF == MIN_ULTRASOUND / 2000: 
+            if self.maxF <= MIN_ULTRASOUND_SR / 2000: 
                 self.maxF = MAX_FREQ_KHZ
             dpg.configure_item(self.TimeExpandbutton, show=False)
         self.DisplaySpectogram()
@@ -489,24 +490,25 @@ class SpecDisplay():
             return
         sounddevice.stop()
         speed = eval(dpg.get_value(self.PlaySpeedCombo))
+        volume = eval(dpg.get_value(self.VolumeCombo))
         if self.ZoomRecording is None: Recording = numpy.copy(self.Recording)
         else: Recording = numpy.copy(self.ZoomRecording)
         replayRate = self.sample_rate * speed
         duration = len(Recording) / replayRate
         maxLength = round(self.sample_rate * MAX_PLAY_SEC * speed)
         
-        if replayRate > MAX_PLAY_RATE:
+        if replayRate > MAX_AUDIO * 2:
             # too fast to play
-            downscale_factor = math.ceil(replayRate / MAX_PLAY_RATE)
+            downscale_factor = math.ceil(replayRate / MAX_AUDIO / 2)
             Recording = self.DownSample(Recording, downscale_factor)
             replayRate = int(replayRate / downscale_factor)
             
         print(f"SpecDisplay PlaySound {cursor=} {len(Recording)=} {Recording[0]=}, {self.sample_rate=}, {speed=} {replayRate=}, {duration=:.1f}")
         if duration > MAX_PLAY_SEC:
-            Recording = Recording[:maxLength] * LOUDNESS
+            Recording = Recording[:maxLength] * volume
             duration = MAX_PLAY_SEC
         else:   
-            Recording *= LOUDNESS
+            Recording *= volume
         print(f"SpecDisplay PlaySound {Recording[0]=}")
             
         if duration > 1.0 and cursor is not None:
