@@ -44,8 +44,8 @@ class SpecDisplay():
         self.timeStep = self.Range = float(config["Range"]) 
         self.soundProgressBar = self.heatSeries = self.ampSeries = self.psdSeries = self.ZoomStart = self.LabelStartPlot = None
         self.maxPercent = 80; self.minPercent = 0; self.autoColourLevels = True
-        self.calls = BatCalls(self)
         self.EditMode = parentSelf.EditMode
+        self.calls = BatCalls(self)
         
         specHeight = config["height"] * 0.8 - (AMP_HT + SCROLL_HT + 2*BUTTON_HT + STATUS_HT / 2+ HEADER ) * config["scale"] - SPACING *7
         if self.EditMode == "Train": boxSelectButton = -1

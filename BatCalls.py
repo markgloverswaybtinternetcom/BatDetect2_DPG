@@ -84,6 +84,12 @@ class BatCalls():
 
                         if t1 > minT:
                             if t2 > maxT: break
+                            if self.parent.EditMode == "Train":
+                                ann = dpg.add_plot_annotation(parent=plot, label="+", default_value=(t1, f1), offset=(0, 0), color=[0, 0, 0, 0])
+                                ann = dpg.add_plot_annotation(parent=plot, label="+", default_value=(t2, f1), offset=(0, 0), color=[0, 0, 0, 0])
+                                ann = dpg.add_plot_annotation(parent=plot, label="+", default_value=(t1, f2), offset=(0, 0), color=[0, 0, 0, 0])
+                                ann = dpg.add_plot_annotation(parent=plot, label="+", default_value=(t2, f2), offset=(0, 0), color=[0, 0, 0, 0])                            
+
                             if i % 2 == 0: #same frequency = alternate rows of labels
                                 ann = dpg.add_plot_annotation(parent=plot, label=l, default_value=(t, f1), offset=(0, 30), color=[150, 150, 150, 128])
                             else:
