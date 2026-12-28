@@ -1,0 +1,8 @@
+id,det_prob,start_time,end_time,high_freq,low_freq,class,class_prob,event
+0,0.8,0.0227,0.1135,31250.0,19574.0,Sorex minutus,0.8,Echolocation
+1,0.8,0.1474,0.2567,32280.0,18658.0,Sorex minutus,0.8,Echolocation
+2,0.8,0.2873,0.3814,32395.0,20604.0,Sorex minutus,0.8,Echolocation
+3,0.8,0.4124,0.5306,32738.0,18773.0,Sorex minutus,0.8,Echolocation
+4,0.8,0.5667,0.6756,31937.0,19231.0,Sorex minutus,0.8,Echolocation
+5,0.8,0.7104,0.8244,31822.0,19116.0,Sorex minutus,0.8,Echolocation
+6,0.8,0.8601,0.9708,32738.0,19231.0,Sorex minutus,0.8,Echolocation

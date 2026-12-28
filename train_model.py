@@ -22,11 +22,13 @@ REFINE_PATIENCE = 80
 TRAIN_FILE_USED_SEC = 1   # standarised length in seconds
 SPEC_TRAIN_WIDTH = 2560   # equivalent to 1 seoond,  units are number of time steps (before resizing is performed)
 
-DET_LOSS_WEIGHT = 1.0     # weight for the detection part of the loss
-SIZE_LOSS_WEIGHT = 0.1    # weight for the bbox size loss
-#CLASS_LOSS_WEIGHT  = 2.0  # original weight for the classification loss
+DET_LOSS_WEIGHT = 0.5     # weight for the detection part of the loss
+SIZE_LOSS_WEIGHT = 0.05    # weight for the bbox size loss
+DEFAULT_CLASS_LOSS_WEIGHT  = 2.0  # original weight for the classification loss
 CONSISTENCY_LOSS_WEIGHT = 0.0 # calculated dynamically
-GAUSSIAN_SIGMA = 12
+DEFAULT_GAUSSIAN_SIGMA = (12, 12)
+SIGMA_X_MIN = 4; SIGMA_X_MAX = 48
+SIGMA_Y_MIN = 3; SIGMA_Y_MAX = 45
 #Only used on first run until class difficulty found
 DEFAULT_CLASS_WEIGHTS = { 
     "Barbastella barbastellus-Echolocation": 4.5, 
@@ -71,7 +73,30 @@ DEFAULT_CLASS_WEIGHTS = {
     "Rhinolophus ferrumequinum-Echolocation": 1.5,
     "Rhinolophus ferrumequinum-Social": 1.5,
     "Rhinolophus hipposideros-Echolocation": 1.5, 
-    "Rhinolophus hipposideros-Social": 1.5 
+    "Rhinolophus hipposideros-Social": 1.5,
+    
+    "Apodemus flavicollis-Social": 2.0,
+    "Apodemus sylvaticus-Social": 1.0,
+    "Arvicola amphibius-Social": 5.5,
+    "Conocephalus discolor-Social": 3.0,
+    "Conocephalus fuscus-Social": 2.0,
+    "Glis glis-Social": 10.0,
+    "Leptophyes puctatissima-Social": 8.0,
+    "Metrioptera brachyptera-Social": 4.5,
+    "Metrioptera roeselii-Social": 1.0,
+    "Micromys minutus-Social": 0.5,
+    "Microtus agrestis-Social": 4.5,
+    "Mus musculus-Social": 2.0,
+    "Muscardinus avellanarius-Social": 2.0,
+    "Myodes glareolus-Social": 5.0,
+    "Neomys fodiens-Social": 3.0,
+    "Pholidoptera griseodtera-Social": 2.0,
+    "Platycleis albopuntata-Social": 6.0,
+    "Rattus norvegicus-Social": 1.0,
+    "Rattus rattus-Social": 5.0,
+    "Sorex araneus-Social": 1.5,
+    "Sorex minutus-Social": 2.0,
+    "Tettigonia viridissima-Social": 1.0
 }
     
 AUGMENT = True
@@ -227,7 +252,7 @@ def reinforce_cf_band(spec, cf_freq, boost_db=1.5):
     spec[:, cf_bin] *= 10 ** (boost_db / 20.0)
     return spec
     
-"""import matplotlib.pyplot
+import matplotlib.pyplot
 def debug_heatmap_alignment_corners(spec, heatmap, x1, x2, y1, y2, ii, class_name):
     heatmap = torch.from_numpy(heatmap)
     spec = torch.squeeze(spec, dim=0)
@@ -253,11 +278,9 @@ def debug_heatmap_alignment_corners(spec, heatmap, x1, x2, y1, y2, ii, class_nam
     # Draw box using corners only
     matplotlib.pyplot.plot([x1_disp, x2_disp, x2_disp, x1_disp, x1_disp],[y1_disp, y1_disp, y2_disp, y2_disp, y1_disp], 'lime' )
     matplotlib.pyplot.title(f"{ii} {class_name}")
-    matplotlib.pyplot.show()"""
+    matplotlib.pyplot.show()
 
-def draw_gaussian(heatmap, corner, sigmax, sigmay=None):
-    if sigmay is None:
-        sigmay = sigmax
+def draw_gaussian(heatmap, corner, sigmax, sigmay):
     tmp_size = numpy.maximum(sigmax, sigmay) * 3
     mu_x = int(corner[0] + 0.5)
     mu_y = int(corner[1] + 0.5)
@@ -283,7 +306,7 @@ def time_to_x_coords(time_in_file: float, samplerate: float, window_duration: fl
     noverlap = numpy.floor(window_overlap * nfft)
     return (time_in_file * samplerate - noverlap) / (nfft - noverlap)
 
-def target_heatmaps(spec_op_shape: Tuple[int, int], sampling_rate: int, ann: AnnotationGroup, class_names, spec) -> Tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, AnnotationGroup]:
+def target_heatmaps(spec_op_shape: Tuple[int, int], sampling_rate: int, ann: AnnotationGroup, class_names, spec, useBoundingBox=False) -> Tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, AnnotationGroup]:
     # spec may be resized on input into the network
     num_classes = len(class_names)
     op_height = spec_op_shape[0]
@@ -319,14 +342,18 @@ def target_heatmaps(spec_op_shape: Tuple[int, int], sampling_rate: int, ann: Ann
     y_2d_classes: numpy.ndarray = numpy.zeros((num_classes + 1, op_height, op_width), dtype=numpy.float32)
     # create 2D ground truth heatmaps
     for ii in valid_inds:
-        sigma = GAUSSIAN_SIGMA ## Try 5, 6
-        draw_gaussian(y_2d_det[0, :], (x_pos_start[ii], y_pos_low[ii]), sigma)        
+        sigmaX, sigmaY = DEFAULT_GAUSSIAN_SIGMA
+        if useBoundingBox:
+            sigmaX = numpy.clip(0.25 * bb_widths[ii], SIGMA_X_MIN, SIGMA_X_MAX)
+            sigmaY = numpy.clip(0.25 * bb_heights[ii], SIGMA_Y_MIN, SIGMA_Y_MAX)
+        draw_gaussian(y_2d_det[0, :], (x_pos_start[ii], y_pos_low[ii]), sigmaX, sigmaY)        
         y_2d_size[0, y_pos_low[ii], x_pos_start[ii]] = bb_widths[ii]
         y_2d_size[1, y_pos_low[ii], x_pos_start[ii]] = bb_heights[ii]        
         cls_id = ann["class_ids"][ii]
         if cls_id > -1:
-            draw_gaussian(y_2d_classes[cls_id, :], (x_pos_start[ii], y_pos_low[ii]), sigma)
-            #debug_heatmap_alignment_corners(spec, y_2d_classes[cls_id, :], x_pos_start[ii], x_pos_end[ii], y_pos_low[ii], y_pos_high[ii], ii, class_names[cls_id])
+            draw_gaussian(y_2d_classes[cls_id, :], (x_pos_start[ii], y_pos_low[ii]), sigmaX, sigmaY)
+            """if cls_id == 21:
+                debug_heatmap_alignment_corners(spec, y_2d_classes[cls_id, :], x_pos_start[ii], x_pos_end[ii], y_pos_low[ii], y_pos_high[ii], ii, class_names[cls_id])"""
     y_2d_classes[num_classes, :] = 1.0 - y_2d_classes.sum(0)
     y_2d_classes = y_2d_classes / y_2d_classes.sum(0)[numpy.newaxis, ...]
     y_2d_classes[numpy.isnan(y_2d_classes)] = 0.0
@@ -360,11 +387,13 @@ def CompositeClass(species, call_type="Echolocation"):
     return species + "-" + call_type
     
 class AudioLoader(torch.utils.data.Dataset):
-    def __init__(self, data_anns_ip, class_names, is_train=False):
+    def __init__(self, data_anns_ip, class_names, is_train=False, isDebug=False, heatmapUseBoundingBox=False):
         self.data_anns = []
         self.audio_file = []
         self.is_train = is_train
+        self.isDebug = isDebug        
         self.class_names = class_names
+        self.heatmapUseBoundingBox = heatmapUseBoundingBox
         for ii in range(len(data_anns_ip)):
             dd = copy.deepcopy(data_anns_ip[ii])
             
@@ -396,8 +425,9 @@ class AudioLoader(torch.utils.data.Dataset):
         
         self.Horseshoe_CF = {}
         for key, value in HORSESHOE_CF.items():
-            id = class_names.index(key)
-            self.Horseshoe_CF[id] = value
+            if key in class_names:
+                id = class_names.index(key)
+                self.Horseshoe_CF[id] = value
         print(f"       Num files: {len(self.data_anns)},                  Num calls: {numpy.sum(ann_cnt)}")
 
     def get_file_and_anns(self, index=None):
@@ -453,7 +483,7 @@ class AudioLoader(torch.utils.data.Dataset):
             spec = torch.from_numpy(spec).unsqueeze(0).unsqueeze(0)
             spec = torch.nn.functional.interpolate(spec, size=spec_op_shape, mode="bilinear", align_corners=False).squeeze(0)
             # augment spectrogram
-            if AUGMENT:
+            if not self.isDebug and AUGMENT:
                 if numpy.random.random() < AUG_PROB: spec = scale_vol_aug(spec)
                 if numpy.random.random() < AUG_PROB: spec = warp_spec_aug(spec, ann) 
                 if numpy.random.random() < AUG_PROB: spec = mask_time_aug(spec)
@@ -467,7 +497,7 @@ class AudioLoader(torch.utils.data.Dataset):
             outputs = {}
             outputs["spec"] = spec
             # create ground truth heatmaps
-            (outputs["y_2d_det"],  outputs["y_2d_size"], outputs["y_2d_classes"], ann_aug) = target_heatmaps(spec_op_shape, sampling_rate, ann, self.class_names, spec)
+            (outputs["y_2d_det"],  outputs["y_2d_size"], outputs["y_2d_classes"], ann_aug) = target_heatmaps(spec_op_shape, sampling_rate, ann, self.class_names, spec, self.heatmapUseBoundingBox)
             # hack to get around requirement that all vectors are the same length in the output batch
             pad_size = self.max_num_anns - len(ann_aug["class_ids"])
             outputs["is_valid"] = numpy.hstack((numpy.ones(len(ann_aug["class_ids"])), numpy.ones(pad_size, dtype=numpy.int32) * -1))
@@ -538,13 +568,15 @@ def build_class_weight_vector(class_names, class_weight_dict, device):
     weights = []
     for name in class_names:
         if name not in class_weight_dict:
-            raise KeyError(f"Missing weight for class: {name}")
-        weights.append(class_weight_dict[name])
+            weights.append(DEFAULT_CLASS_LOSS_WEIGHT)
+            print(colorama.Fore.YELLOW + f"Missing weight for class: {name}" + colorama.Fore.RESET)
+        else:
+            weights.append(class_weight_dict[name])
     # Return as a torch tensor with NO grad
     return torch.tensor(weights, dtype=torch.float32).to(device)
     
 class Trainer():
-    def __init__(self, device, class_names, class_weight_vector, ip_height, len_train_loader, model_num, refine_checkpoint=None, refine_run=None, debug=None):
+    def __init__(self, device, class_names, class_weight_vector, ip_height, len_train_loader, model_num, refine_checkpoint=None, refine_run=None, debug=True):
         self.refine_checkpoint = refine_checkpoint
         self.refine_mode = refine_checkpoint is not None
         self.device = device
@@ -595,6 +627,27 @@ class Trainer():
         elif epoch < 400: return 0.2
         elif epoch < 500: return 0.35
         else: return 0.35
+
+    def log_debug_class_losses(self, epoch, data_loader):
+        accumulator = training_debug_logger.ClassLossAccumulator(self.classes, self.class_weight_vector)
+        was_training = self.model.training
+        self.model.eval()
+        try:
+            with torch.no_grad():
+                for inputs in data_loader:
+                    data = inputs["spec"].to(self.device)
+                    target_class = inputs["y_2d_classes"].to(self.device)[:, :-1, :, :]
+                    outputs = self.model(data)
+                    valid_mask = (target_class.sum(1) > 0).float().unsqueeze(1)
+                    per_class_loss = focal_loss(outputs.pred_class[:, :-1, :, :], target_class, valid_mask=valid_mask, IsClass=True,)
+                    num_positives = target_class.eq(1).sum()
+                    accumulator.add_batch(per_class_loss, num_positives)
+        finally:
+            self.model.train(was_training)
+
+        summary = accumulator.summary()
+        summary.update({"record_type": "debug_class_loss_summary", "epoch": int(epoch)})
+        self.debug_logger.log(summary)
 
     def loss_fun(self, outputs, target_det, target_size, target_class_minus1):
         global CONSISTENCY_LOSS_WEIGHT
@@ -651,32 +704,6 @@ class Trainer():
         att_consistency = outputs.att_consistency
         consistency_loss = CONSISTENCY_LOSS_WEIGHT * raw_consistency_time
         consistency_loss += CONSISTENCY_LOSS_WEIGHT * self.att_weight * att_consistency
-        # --- Debug logging ---
-        if self.debug_logger is not None and self.epoch % 50 == 0 and self.batch_idx == 0:
-            self.debug_logger.log({"epoch": int(self.epoch),
-                "batch_idx": int(self.batch_idx),
-                "attention_consistency": float(att_consistency.item()),
-                # classifier diagnostics
-                "class_loss_mean": float(per_class_loss.mean().item()),
-                "class_loss_max": float(per_class_loss.max().item()),
-                "class_logits_mean": float(outputs.pred_class_un_norm.mean().item()),
-                "class_logits_std": float(outputs.pred_class_un_norm.std().item()),
-                # time-based consistency diagnostics
-                "consistency_raw_time": float(raw_consistency_time.item()),
-                "consistency_loss": float(consistency_loss.item()),
-                "species_diff_time_mean": float(species_diff_time.mean().item()),
-                "species_diff_time_max": float(species_diff_time.max().item()),
-                # confidence / spread over time
-                "confidence_norm_mean": float(confidence_norm.mean().item()),
-                "confidence_norm_min": float(confidence_norm.min().item()),
-                "confidence_norm_max": float(confidence_norm.max().item()),
-                # schedule + fixed scales
-                "consistency_weight_used": float(CONSISTENCY_LOSS_WEIGHT),
-                "species_diff_scale": float(self.species_diff_scale),
-                "att_weight": float(self.att_weight),
-                # guardrail: very low class loss late in training
-                "guardrail_triggered": bool(self.epoch > 150 and float(per_class_loss.mean().item()) < 0.005),
-                "optimizer_lr": self.optimizer.param_groups[0]["lr"],})
         return detectionLoss, boundingBoxSizeLoss, per_class_loss, consistency_loss
     
     def train(self, epoch, data_loader):
@@ -687,7 +714,7 @@ class Trainer():
         unweighted_per_class_loss_total = torch.zeros(self.num_classes).to(self.device) 
         count = 0
         epsilon = 1e-8 # prevents divide by zero problems
-        all_consistency_losses = []
+        #all_consistency_losses = []
         for self.batch_idx, inputs in enumerate(data_loader):
             try:
                 data = inputs["spec"].to(self.device)
@@ -712,8 +739,6 @@ class Trainer():
                 print(colorama.Back.BLUE + f"[WARNING] Skipping batch {self.batch_idx}: {e}" + colorama.Back.RESET)
                 traceback.print_exc()
                 continue
-        c = torch.tensor(all_consistency_losses)
-        #print(f"{epoch=} consistency_loss mean={c.mean():.6f}, std={c.std():.6f}, min={c.min():.6f}, max={c.max():.6f}")
         det_loss_avg = det_loss_sum / count; size_loss_avg = size_loss_sum / count; class_loss_avg = weighted_per_class_loss_sum.sum() / count; consistency_loss_avg = consistency_sum / count
         
         return float(det_loss_avg), float(size_loss_avg), float(class_loss_avg), float(consistency_loss_avg), self.scheduler.get_last_lr()[0]
@@ -767,8 +792,10 @@ def main():
         class_weight_vector = build_class_weight_vector(class_names, DEFAULT_CLASS_WEIGHTS, device)
     
         # train loader
-        train_dataset = AudioLoader(data_train, class_names, is_train=True)
+        train_dataset = AudioLoader(data_train, class_names, is_train=True, isDebug=False)
         train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, num_workers=NUM_WORKERS, pin_memory=True,)
+        debug_dataset = AudioLoader(data_train, class_names, is_train=True, isDebug=False)
+        debug_loader = torch.utils.data.DataLoader(debug_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS, pin_memory=True,)
         inputs_train = next(iter(train_loader))
         model_params["ip_height"] = ip_height = int(Classifier.SPEC_HEIGHT * Classifier.RESIZE_FACTOR)
         trainer = Trainer(device, class_names, class_weight_vector, ip_height, len(train_loader), model_num, refine_checkpoint, refine_run)
@@ -784,6 +811,8 @@ def main():
         # main train loop
         for epoch in range(0, MAX_EPOCHS + 1):
             det_loss_avg, size_loss_avg, class_loss_avg, consistency_loss_avg, learning_rate = trainer.train(epoch, train_loader)
+            if trainer.debug_logger is not None and epoch % 50 == 0:
+                trainer.log_debug_class_losses(epoch, debug_loader)
             train_loss = det_loss_avg + size_loss_avg + class_loss_avg + consistency_loss_avg
             timestamp = datetime.datetime.now().strftime("%d %H:%M")
             if train_loss < min_loss:

@@ -16,15 +16,16 @@ Plecotus auritus,Brown long eared,Long_Eared,PLEAUR,Paur,1
 Plecotus austriacus,Grey long eared,Long_Eared,PLEAUS,Paus,1
 Rhinolophus ferrumequinum,Greater Horseshoe,Horseshoe,RHIFER,Rfer,1
 Rhinolophus hipposideros,Lesser Horseshoe,Horseshoe,RHIHIP,Rhip,1
-Tettigonia viridissima,Great Green Bush Cricket,Great Green cricket,,,0
-Metrioptera roeselii,Roesels bush cricket,Roesels cricket,,,0
-Leptophyes puctatissima,Speckled bush cricket,Speckled cricket,,,0
+Tettigonia viridissima,Great Green Bush Cricket,cricket,,,0
+Metrioptera roeselii,Roesels bush cricket,cricket,,,0
+Leptophyes puctatissima,Speckled bush cricket,cricket,,,0
 Pholidoptera griseodtera,Dark bush cricket,cricket,,,0
 Metrioptera brachyptera,Bog bush cricket,cricket,,,0
 Platycleis albopuntata,Grey bush cricket,cricket,,,0
 Conocephalus fuscus,Long winged conehead,cricket,,,0
 Conocephalus discolor,Short winged conehead,cricket,,,0
 Rattus norvegicus,Brown rat,rat,,,0
+Rattus rattus,Black rat,rat,,,0
 Micromys minutus,Harvest mouse,mouse,,,0
 Apodemus sylvaticus,Wood mouse,mouse,,,0
 Apodemus flavicollis,Yellow necked mouse,mouse,,,0
@@ -36,5 +37,6 @@ Myodes glareolus,Bank vole,vole,,,0
 Microtus agrestis,Field vole,vole,,,0
 Arvicola amphibius,Water vole,vole,,,0
 Muscardinus avellanarius,Dormouse,Dormouse,,,0
+Glis glis,Edible Dormouse,Dormouse,,,0
 Insect,Insect,Insect,Insect,,0
-NoID,NoID,NoID,NoID,,0
+NoID,Unknown,Unknown,NoID,,0

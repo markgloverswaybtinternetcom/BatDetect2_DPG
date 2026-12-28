@@ -45,8 +45,12 @@ class SpecDisplay():
         self.soundProgressBar = self.heatSeries = self.ampSeries = self.psdSeries = self.ZoomStart = self.LabelStartPlot = None
         self.maxPercent = 80; self.minPercent = 0; self.autoColourLevels = True
         self.calls = BatCalls(self)
+        self.EditMode = parentSelf.EditMode
         
         specHeight = config["height"] * 0.8 - (AMP_HT + SCROLL_HT + 2*BUTTON_HT + STATUS_HT / 2+ HEADER ) * config["scale"] - SPACING *7
+        if self.EditMode == "Train": boxSelectButton = -1
+        else: boxSelectButton = dpg.mvMouseButton_Left
+
         with dpg.group(horizontal=True, show=showDisplay, height=specHeight) as self.topGroup:
             self.MinSlider = dpg.add_slider_int(width=SLIDER_W * config["scale"], height = -1, callback=self.MinSlider_callback, default_value=self.minPercent, vertical=True, clamped=True, min_value=0, max_value=100)
             self.MaxSlider  = dpg.add_slider_int(width=SLIDER_W * config["scale"], height = -1, callback=self.MaxSlider_callback, default_value=self.maxPercent, vertical=True, clamped=True, min_value=0, max_value=100)
@@ -56,7 +60,7 @@ class SpecDisplay():
                 self.psdYaxis = dpg.add_plot_axis(dpg.mvYAxis, no_tick_labels=True, no_gridlines=False, foreground_grid=True)
                 dpg.set_axis_ticks(self.psdXaxis, BlankLabels)
                 dpg.set_axis_ticks(self.psdYaxis, YtickLabels)
-            with dpg.plot(label="Spectogram", height=-1, width=-1, crosshairs=True, pan_button=-1, pan_mod=2, box_select_button=dpg.mvMouseButton_Left, no_menus=True)as self.specPlot:
+            with dpg.plot(label="Spectogram", height=-1, width=-1, crosshairs=True, pan_button=-1, pan_mod=2, box_select_button=boxSelectButton, no_menus=True)as self.specPlot:
                 self.specXaxis = dpg.add_plot_axis(dpg.mvXAxis, label="Time seconds", tick_format="%.3f", foreground_grid=True)
                 self.specYaxis = dpg.add_plot_axis(dpg.mvYAxis, label="Frequency kHz", foreground_grid=True )
                 dpg.set_axis_ticks(self.specYaxis, YtickLabels)

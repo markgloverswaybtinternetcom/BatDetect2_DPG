@@ -87,33 +87,27 @@ def write_per_model_class_csv(best_matches_all, model_all, reference_all, class_
         model_name = os.path.basename(model_file_path)
     per_class = per_class.with_columns([polars.lit(model_name).alias("model_name")])
     # Reorder columns
-    per_class = per_class.select([ "model_name", "species", "call_type", "true_positives", "false_positives", "false_negatives",
-        "precision", "recall", "f1_score", "model_count", "ref_count"])
+    per_class = per_class.select([ "model_name", "species", "call_type", "true_positives", "false_positives", "false_negatives", "precision", "recall", "f1_score"])
     summary = per_class.select([ polars.lit(model_name).alias("model_name"), polars.lit("ALL").alias("species"), polars.lit("ALL").alias("call_type"),
         polars.sum("true_positives").alias("true_positives"), polars.sum("false_positives").alias("false_positives"), polars.sum("false_negatives").alias("false_negatives"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_positives"))).alias("precision"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_negatives"))).alias("recall"),
-        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") +
-          polars.sum("false_positives") + polars.sum("false_negatives"))).alias("f1_score"),
-        polars.sum("model_count").alias("model_count"), polars.sum("ref_count").alias("ref_count")])
+        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives"))).alias("f1_score")])
     social_summary = (per_class.filter(polars.col("call_type") == "Social").select([polars.lit(model_name).alias("model_name"), polars.lit("ALL").alias("species"), polars.lit("SOCIAL").alias("call_type"),
         polars.sum("true_positives").alias("true_positives"), polars.sum("false_positives").alias("false_positives"), polars.sum("false_negatives").alias("false_negatives"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_positives")) ).alias("precision"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_negatives")) ).alias("recall"),
-        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives")) ).alias("f1_score"),
-        polars.sum("model_count").alias("model_count"), polars.sum("ref_count").alias("ref_count"),]))
+        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives")) ).alias("f1_score")]))
     buzz_summary = (per_class.filter(polars.col("call_type") == "Feeding Buzz").select([polars.lit(model_name).alias("model_name"), polars.lit("ALL").alias("species"), polars.lit("FEEDING BUZZ").alias("call_type"),
         polars.sum("true_positives").alias("true_positives"), polars.sum("false_positives").alias("false_positives"), polars.sum("false_negatives").alias("false_negatives"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_positives")) ).alias("precision"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_negatives")) ).alias("recall"),
-        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives")) ).alias("f1_score"),
-        polars.sum("model_count").alias("model_count"), polars.sum("ref_count").alias("ref_count"),]))
+        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives")) ).alias("f1_score")]))
     echolocation_summary = (per_class.filter(polars.col("call_type") == "Echolocation").select([polars.lit(model_name).alias("model_name"), polars.lit("ALL").alias("species"), polars.lit("ECHOLOCATION").alias("call_type"),
         polars.sum("true_positives").alias("true_positives"), polars.sum("false_positives").alias("false_positives"), polars.sum("false_negatives").alias("false_negatives"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_positives")) ).alias("precision"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_negatives")) ).alias("recall"),
-        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives")) ).alias("f1_score"),
-        polars.sum("model_count").alias("model_count"), polars.sum("ref_count").alias("ref_count"),]))
+        (2 * polars.sum("true_positives") / (2 * polars.sum("true_positives") + polars.sum("false_positives") + polars.sum("false_negatives")) ).alias("f1_score")]))
     per_class = per_class.sort(["species", "call_type"])
     per_class = polars.concat([per_class, echolocation_summary, social_summary, buzz_summary, summary])
     # Round all float columns to the desired precision
@@ -257,7 +251,7 @@ def validate_model(model_file_path, validation_data_directory, last=None, max=No
             # False negatives = reference annotations not matched
             fn_count_file = ref_count_file - tp_count_file
             # Build per-file row
-            file_row = polars.DataFrame({"dir": [audio_dir], "file": [filename],  "true_positives": [tp_count_file], "false_positives": [fp_count_file], "false_negatives": [fn_count_file], "model_count": [model_count_file], "ref_count": [ref_count_file]})
+            file_row = polars.DataFrame({"dir": [audio_dir], "file": [filename],  "true_positives": [tp_count_file], "false_positives": [fp_count_file], "false_negatives": [fn_count_file]})
             # Append to list
             all_file_summaries.append(file_row)
             # Concatenate per-file summaries

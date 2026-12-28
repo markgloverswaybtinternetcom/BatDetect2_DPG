@@ -65,7 +65,7 @@ class BatCalls():
         if self.CallsNP is not None and self.CallsNP.shape[0] > 0:
             i = 0; abbrev= ""
             calls = self.CallsNP[numpy.where((self.CallsNP[:,1] > minT) & (self.CallsNP[:,2] < maxT) )]
-            if len(calls) < 35:
+            if len(calls) < 50:
                 #print(f"DisplayAnnotations {minT=} {maxT=} {calls=} {self.CallsNP[:,1]=}")
                 for call in calls:
                     id=int(call[0]); t1=call[1]; t2=call[2]; f1=call[3]; f2=call[4]; p1 = call[5]; p2 = call[6]; ct = int(call[7])

@@ -40,7 +40,7 @@ class RunResults(TypedDict):
 def load_model(model_path: str = "", load_weights: bool = True, device: Optional[torch.device] = None, weights_only: bool = True) -> Tuple[DetectionModel, ModelParameters]:
     if model_path == "":
         code_dir = os.path.dirname(os.path.abspath(__file__))
-        model_files = glob.glob(code_dir + "/*.pth.tar")
+        model_files = glob.glob(code_dir + "/BatModel*.pth.tar")
         if len(model_files) == 1:
             model_path = model_files[0]
         elif len(model_files) == 0:

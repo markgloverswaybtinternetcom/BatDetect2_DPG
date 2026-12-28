@@ -1,5 +1,5 @@
-title Random Training Console
-set "MODEL=%~dp0Models"
+title Random Bat Model Training Console
+set "MODEL=%~dp0BatTraining\Models"
 
 REM If first argument (%1) exists, override default
 if not "%~1"=="" (
@@ -7,6 +7,6 @@ if not "%~1"=="" (
 )
 
 :loop
-	uv run "%~dp0train_model.py" "%~dp0TrainingData" "%~dp0ValidationData"  "%MODEL%"
+	uv run "%~dp0train_model.py" "%~dp0BatTraining\TrainingData" "%~dp0BatTraining\ValidationData"  "%MODEL%"
 goto loop
 pause
