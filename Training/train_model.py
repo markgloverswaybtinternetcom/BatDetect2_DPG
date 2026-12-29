@@ -1,6 +1,7 @@
 import argparse, json, warnings, numpy, torch, datetime, os, glob, copy, polars, collections, re
-import torchaudio, librosa, traceback, colorama, inspect, wakepy, random, math, scipy
-import Net2dFast, Classifier, validate_model, training_debug_logger, polars
+import torchaudio, librosa, traceback, colorama, inspect, wakepy, random, math, scipy, sys
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+import Classifier, Net2dFast, validate_model, training_debug_logger, polars
 
 warnings.filterwarnings("ignore", category=UserWarning)
 torch.set_printoptions(threshold=torch.inf, linewidth=200, precision=3)

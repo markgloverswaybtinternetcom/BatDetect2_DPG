@@ -1,8 +1,7 @@
 # Python-generated files
 __pycache__/
 *.py[oc]
-CricketsSmallMammalsTraining/*
-BatTraining/*
+Training/*/
 Archive/
 *.egg-info
 Resources/temp.wav

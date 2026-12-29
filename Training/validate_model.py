@@ -1,4 +1,5 @@
 import os, polars, glob, argparse, colorama, sys, warnings
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from Classifier import Classifier
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
