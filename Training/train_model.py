@@ -80,7 +80,7 @@ DEFAULT_CLASS_WEIGHTS = {
     "Apodemus sylvaticus-Social": 1.0,
     "Arvicola amphibius-Social": 5.5,
     "Conocephalus discolor-Social": 3.0,
-    "Conocephalus fuscus-Social": 2.0,
+    "Conocephalus fuscus-Social": 4.0,
     "Glis glis-Social": 10.0,
     "Leptophyes puctatissima-Social": 8.0,
     "Metrioptera brachyptera-Social": 4.5,
@@ -88,7 +88,7 @@ DEFAULT_CLASS_WEIGHTS = {
     "Micromys minutus-Social": 0.5,
     "Microtus agrestis-Social": 4.5,
     "Mus musculus-Social": 2.0,
-    "Muscardinus avellanarius-Social": 2.0,
+    "Muscardinus avellanarius-Social": 3.0,
     "Myodes glareolus-Social": 5.0,
     "Neomys fodiens-Social": 3.0,
     "Pholidoptera griseodtera-Social": 2.0,
@@ -97,7 +97,7 @@ DEFAULT_CLASS_WEIGHTS = {
     "Rattus rattus-Social": 5.0,
     "Sorex araneus-Social": 1.5,
     "Sorex minutus-Social": 2.0,
-    "Tettigonia viridissima-Social": 1.0
+    "Tettigonia viridissima-Social": 2.0
 }
     
 AUGMENT = True
@@ -450,7 +450,7 @@ class AudioLoader(torch.utils.data.Dataset):
         spec_train_width = int(target_samples / (nfft - noverlap) - noverlap)
         if audio_raw.shape[0] > target_samples:
             if DEBUG: print(colorama.Fore.YELLOW + f"get_file_and_anns cropping {os.path.basename(audio_file)} as {audio_raw.shape[0]=} > {target_samples=}" + colorama.Fore.RESET)
-            sample_crop = numpy.random.randint(audio_raw.shape[0] - target_samples)
+            sample_crop = 0 if self.isDebug else numpy.random.randint(audio_raw.shape[0] - target_samples)
             audio_raw = audio_raw[sample_crop : sample_crop + target_samples]
             ann["start_times"] = ann["start_times"] - sample_crop / float(sampling_rate)
             ann["end_times"] = ann["end_times"] - sample_crop / float(sampling_rate)
@@ -469,7 +469,7 @@ class AudioLoader(torch.utils.data.Dataset):
         try:
             # load audio file
             audio, sampling_rate, duration, ann = self.get_file_and_anns(index)
-            if AUGMENT:
+            if AUGMENT and not self.isDebug:
                 # augment on raw audio - combine with random audio file
                 if numpy.random.random() < COMBINE_PROB:
                     (audio2, sampling_rate2, duration2, ann2) = self.get_file_and_anns()
@@ -615,9 +615,10 @@ class Trainer():
             species_map[s_idx, class_indices] = 1.0
         self.species_map_matrix = species_map
         self.debug_logger = None
-        if debug is not None:
+        if debug:
             if refine_run is None: self.debug_logger = training_debug_logger.DebugLogger(f"model_{model_num}")
             else: self.debug_logger = training_debug_logger.DebugLogger(f"model_{model_num}_R{refine_run}")
+            self.debug_logger.log_class_metadata(self.classes, self.class_weight_vector)
         self.species_diff_scale = 1.05
         self.att_weight = 0.025
 
@@ -629,7 +630,7 @@ class Trainer():
         elif epoch < 500: return 0.35
         else: return 0.35
 
-    def log_debug_class_losses(self, epoch, data_loader):
+    def log_debug_class_losses(self, epoch, data_loader, validation_f1, validation_counts):
         accumulator = training_debug_logger.ClassLossAccumulator(self.classes, self.class_weight_vector)
         was_training = self.model.training
         self.model.eval()
@@ -647,7 +648,13 @@ class Trainer():
             self.model.train(was_training)
 
         summary = accumulator.summary()
-        summary.update({"record_type": "debug_class_loss_summary", "epoch": int(epoch)})
+        summary.pop("classes")
+        summary.update(validation_counts)
+        summary.update({
+            "record_type": "debug_class_loss_summary",
+            "epoch": int(epoch),
+            "validation_f1_score": float(validation_f1),
+        })
         self.debug_logger.log(summary)
 
     def loss_fun(self, outputs, target_det, target_size, target_class_minus1):
@@ -795,7 +802,7 @@ def main():
         # train loader
         train_dataset = AudioLoader(data_train, class_names, is_train=True, isDebug=False)
         train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, num_workers=NUM_WORKERS, pin_memory=True,)
-        debug_dataset = AudioLoader(data_train, class_names, is_train=True, isDebug=False)
+        debug_dataset = AudioLoader(data_train, class_names, is_train=True, isDebug=True)
         debug_loader = torch.utils.data.DataLoader(debug_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS, pin_memory=True,)
         inputs_train = next(iter(train_loader))
         model_params["ip_height"] = ip_height = int(Classifier.SPEC_HEIGHT * Classifier.RESIZE_FACTOR)
@@ -812,8 +819,6 @@ def main():
         # main train loop
         for epoch in range(0, MAX_EPOCHS + 1):
             det_loss_avg, size_loss_avg, class_loss_avg, consistency_loss_avg, learning_rate = trainer.train(epoch, train_loader)
-            if trainer.debug_logger is not None and epoch % 50 == 0:
-                trainer.log_debug_class_losses(epoch, debug_loader)
             train_loss = det_loss_avg + size_loss_avg + class_loss_avg + consistency_loss_avg
             timestamp = datetime.datetime.now().strftime("%d %H:%M")
             if train_loss < min_loss:
@@ -831,12 +836,31 @@ def main():
                     model_path = os.path.join(model_dir, model_file_name)
                     torch.save(op_state, model_path)
                     if len(f1_history) >= 1:
-                        f1_score = validate_model.validate_model(model_path, args.validation_data_dir , last=f1_history[-1], max=max_validate_f1_score, writeFile=False)
+                        validation_result = validate_model.validate_model(
+                            model_path,
+                            args.validation_data_dir,
+                            last=f1_history[-1],
+                            max=max_validate_f1_score,
+                            writeFile=False,
+                            return_details=trainer.debug_logger is not None,
+                        )
                     else:
-                        f1_score = validate_model.validate_model(model_path, args.validation_data_dir , writeFile=False)
+                        validation_result = validate_model.validate_model(
+                            model_path,
+                            args.validation_data_dir,
+                            writeFile=False,
+                            return_details=trainer.debug_logger is not None,
+                        )
+                    if trainer.debug_logger is not None:
+                        f1_score, validation_counts = validation_result
+                    else:
+                        f1_score = validation_result
+                    is_validation_peak = f1_score > max_validate_f1_score
                     if f1_score >= max_validate_f1_score:
                         max_validate_f1_score = f1_score
                         max_validate_f1_epoch = epoch
+                        if trainer.debug_logger is not None and is_validation_peak:
+                            trainer.log_debug_class_losses(epoch, debug_loader, f1_score, validation_counts)
                     else: 
                         os.remove(model_path)
                     f1_history.append(f1_score)  

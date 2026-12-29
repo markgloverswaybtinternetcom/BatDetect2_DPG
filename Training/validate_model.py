@@ -1,6 +1,7 @@
 import os, polars, glob, argparse, colorama, sys, warnings
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from Classifier import Classifier
+import training_debug_logger
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 MIN_IOU_HORSESHOE = 0.05
@@ -55,13 +56,20 @@ def cast_numeric(df, numeric_cols):
             df = df.with_columns(polars.col(col).cast(polars.Float64, strict=False))
     return df
     
-def write_per_model_class_csv(best_matches_all, model_all, reference_all, class_names, model_file_path, last=None, max=None, writeFile=True):
-    # Build full reference grid (all species × all events)
-    ref_species = reference_all["species"].unique().sort()
-    ref_events  = reference_all["call_type"].unique().sort()
-
-    full_grid = polars.DataFrame({"species": [s for s in ref_species for _ in ref_events],
-        "call_type": [e for _ in ref_species for e in ref_events]})
+def write_per_model_class_csv(best_matches_all, model_all, reference_all, class_names, model_file_path, last=None, max=None, writeFile=True, return_details=False):
+    class_pairs = set()
+    for df, species_column, event_column in (
+        (reference_all, "species", "call_type"),
+        (model_all, "model_class", "model_event"),
+    ):
+        if not df.is_empty():
+            class_pairs.update(df.select([species_column, event_column]).unique().iter_rows())
+    class_pairs.update(tuple(class_name.split("-", 1)) for class_name in class_names)
+    full_grid = polars.DataFrame(
+        sorted(class_pairs),
+        schema=["species", "call_type"],
+        orient="row",
+    )
 
     # Count model calls per class
     model_counts = (model_all.group_by("model_class", "model_event").count().rename({"count": "model_count"}))
@@ -89,6 +97,15 @@ def write_per_model_class_csv(best_matches_all, model_all, reference_all, class_
     per_class = per_class.with_columns([polars.lit(model_name).alias("model_name")])
     # Reorder columns
     per_class = per_class.select([ "model_name", "species", "call_type", "true_positives", "false_positives", "false_negatives", "precision", "recall", "f1_score"])
+    class_counts = {
+        (row["species"], row["call_type"]): (
+            int(row["true_positives"]),
+            int(row["false_positives"]),
+            int(row["false_negatives"]),
+        )
+        for row in per_class.iter_rows(named=True)
+    }
+    validation_counts = training_debug_logger.align_validation_counts(class_names, class_counts)
     summary = per_class.select([ polars.lit(model_name).alias("model_name"), polars.lit("ALL").alias("species"), polars.lit("ALL").alias("call_type"),
         polars.sum("true_positives").alias("true_positives"), polars.sum("false_positives").alias("false_positives"), polars.sum("false_negatives").alias("false_negatives"),
         (polars.sum("true_positives") / (polars.sum("true_positives") + polars.sum("false_positives"))).alias("precision"),
@@ -136,6 +153,8 @@ def write_per_model_class_csv(best_matches_all, model_all, reference_all, class_
             print(colorama.Fore.GREEN + f"{model_name} {true_positives=}, {false_positives=}, {false_negatives=}, " + F1_Score + f", {echolocation=:.4f}, {social=:.4f} {buzz=:.4f}"+ colorama.Fore.RESET)
         else:
             print(colorama.Fore.YELLOW + f"{model_name} {true_positives=}, {false_positives=}, {false_negatives=} " + F1_Score + f", {echolocation=:.4f}, {social=:.4f} {buzz=:.4f}"+ colorama.Fore.RESET)
+    if return_details:
+        return f1_score, validation_counts
     return f1_score
 
 def latest_model_file(models_dir):
@@ -152,7 +171,7 @@ def latest_model_file(models_dir):
     files.sort(key=extract_nums)
     return files[-1]
 
-def validate_model(model_file_path, validation_data_directory, last=None, max=None, writeFile=True):
+def validate_model(model_file_path, validation_data_directory, last=None, max=None, writeFile=True, return_details=False):
     # Load classifier
     classifier = Classifier(modelPath=model_file_path, debug=False)
     class_names = classifier.modelParams["class_names"]
@@ -273,8 +292,17 @@ def validate_model(model_file_path, validation_data_directory, last=None, max=No
         file_summary_df.write_csv(out_path)
         print("Wrote per file CSV:", out_path)
     # Compute per-class CSV
-    f1_score = write_per_model_class_csv(best_matches_all, model_all, reference_all, class_names, model_file_path, last, max, writeFile)
-    return f1_score
+    return write_per_model_class_csv(
+        best_matches_all,
+        model_all,
+        reference_all,
+        class_names,
+        model_file_path,
+        last,
+        max,
+        writeFile,
+        return_details=return_details,
+    )
  
 if __name__ == "__main__":
     import argparse

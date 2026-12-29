@@ -47,11 +47,47 @@ class ClassLossAccumulator:
         }
 
 
+def align_validation_counts(class_names, class_counts):
+    aligned_counts = {
+        "validation_true_positives": [],
+        "validation_false_positives": [],
+        "validation_false_negatives": [],
+    }
+    for class_name in class_names:
+        counts = class_counts.get(tuple(class_name.split("-", 1)), (0, 0, 0))
+        for key, count in zip(aligned_counts, counts):
+            aligned_counts[key].append(count)
+    return aligned_counts
+
+
 class DebugLogger:
     def __init__(self, log_name=None, log_dir="debug_logs"):
         os.makedirs(log_dir, exist_ok=True)
         if log_name is None: log_name = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.log_path = os.path.join(log_dir, f"debug_{log_name}.jsonl")
+
+    def log_class_metadata(self, class_names, class_weights):
+        class_names = list(class_names)
+        if hasattr(class_weights, "detach"):
+            class_weights = class_weights.detach().cpu().numpy()
+        class_weights = numpy.asarray(class_weights).tolist()
+        if len(class_names) != len(class_weights):
+            raise ValueError("class_names and class_weights must have the same length")
+
+        if os.path.exists(self.log_path):
+            with open(self.log_path, encoding="utf-8") as log_file:
+                for line in log_file:
+                    record = json.loads(line)
+                    if record.get("record_type") == "class_metadata":
+                        if record["classes"] != class_names or record["class_weights"] != class_weights:
+                            raise ValueError("debug log class metadata does not match this run")
+                        return
+
+        self.log({
+            "record_type": "class_metadata",
+            "classes": class_names,
+            "class_weights": class_weights,
+        })
 
     def log(self, data: dict):
         # Convert tensors → lists
