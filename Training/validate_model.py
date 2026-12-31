@@ -55,7 +55,44 @@ def cast_numeric(df, numeric_cols):
         if col in df.columns:
             df = df.with_columns(polars.col(col).cast(polars.Float64, strict=False))
     return df
-    
+
+
+def select_one_to_one_matches(matches):
+    matches = matches.with_row_index("_candidate_id")
+    candidate_rows = matches.select(
+        ["_candidate_id", "_model_detection_id", "_reference_detection_id", "iou"]
+    ).iter_rows()
+    candidates_by_model = {}
+    candidate_ids = {}
+    for candidate_id, model_id, reference_id, iou in candidate_rows:
+        candidates_by_model.setdefault(model_id, []).append((reference_id, candidate_id, iou))
+        candidate_ids[(model_id, reference_id)] = candidate_id
+
+    for candidates in candidates_by_model.values():
+        candidates.sort(key=lambda candidate: (-candidate[2], candidate[0]))
+
+    model_by_reference = {}
+
+    def assign(model_id, seen_references):
+        for reference_id, candidate_id, _ in candidates_by_model[model_id]:
+            if reference_id in seen_references:
+                continue
+            seen_references.add(reference_id)
+            assigned_model = model_by_reference.get(reference_id)
+            if assigned_model is None or assign(assigned_model, seen_references):
+                model_by_reference[reference_id] = model_id
+                return True
+        return False
+
+    for model_id in sorted(candidates_by_model):
+        assign(model_id, set())
+
+    selected_candidate_ids = [
+        candidate_ids[(model_id, reference_id)]
+        for reference_id, model_id in model_by_reference.items()
+    ]
+    return matches.filter(polars.col("_candidate_id").is_in(selected_candidate_ids)).drop("_candidate_id")
+
 def write_per_model_class_csv(best_matches_all, model_all, reference_all, class_names, model_file_path, last=None, max=None, writeFile=True, return_details=False):
     class_pairs = set()
     for df, species_column, event_column in (
@@ -206,6 +243,7 @@ def validate_model(model_file_path, validation_data_directory, last=None, max=No
                 "end_time": "model_end", "low_freq": "model_low", "high_freq": "model_high"})
         model_df = enforce_schema(model_df, MODEL_COLS)
         model_df = cast_numeric(model_df, ["model_start", "model_end", "model_low", "model_high"]) # still needed as freq is INT64
+        model_df = model_df.with_row_index("_model_detection_id")
         if reference_df.is_empty():
             reference_df = EMPTY_REFERENCE 
         else:
@@ -213,6 +251,7 @@ def validate_model(model_file_path, validation_data_directory, last=None, max=No
                 "end_time": "reference_end","low_freq": "reference_low","high_freq": "reference_high"})  
         reference_df = enforce_schema(reference_df, REFERENCE_COLS)
         reference_df = cast_numeric(reference_df, ["reference_start", "reference_end", "reference_low", "reference_high"])  # still needed as freq is INT64
+        reference_df = reference_df.with_row_index("_reference_detection_id")
         all_reference_annotations.append(reference_df)
         # Cross join model × reference calls
         pairs = model_df.join(reference_df, how="cross")
@@ -246,15 +285,9 @@ def validate_model(model_file_path, validation_data_directory, last=None, max=No
         matches = pairs.filter ( (polars.col("model_class") == polars.col("species")) & (polars.col("model_event") == polars.col("call_type")) &
             (polars.when(polars.col("species") == "Rhinolophus ferrumequinum").then(polars.col("iou") >= MIN_IOU_HORSESHOE).otherwise(polars.col("iou") >= MIN_IOU_OTHER)) )
 
-        #matches = pairs.filter((polars.col("model_class") == polars.col("species")) & (polars.col("model_event") == polars.col("call_type")) & (polars.col("iou") >= MIN_IOU))           
-        matches = matches.with_columns(polars.concat_str(["model_start","model_end","model_low","model_high",
-            "reference_start","reference_end","reference_low","reference_high"]).alias("pair_key"))
-        matches = matches.unique(subset=["pair_key"])
-        
-        best_matches = (matches.sort("iou", descending=True).group_by(["model_start", "model_end", "model_low", "model_high"]).head(1))
-        
-        #best_matches = (matches.sort("iou", descending=True).group_by("pair_key").head(1))  
-        best_matches = best_matches.drop("pair_key")
+        best_matches = select_one_to_one_matches(matches).drop(
+            ["_model_detection_id", "_reference_detection_id"]
+        )
         all_best_matches.append(best_matches)
         all_model_annotations.append(model_df)
 
