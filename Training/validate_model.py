@@ -203,7 +203,10 @@ def latest_model_file(models_dir):
         base = os.path.basename(f)
         parts = base.split("_")
         model_num = int(parts[1])
-        epoch = int(parts[2][1:].split(".")[0])  # strip leading E
+        if parts[2][0] == 'E':
+            epoch = int(parts[2][1:].split(".")[0])  # strip leading E
+        elif parts[3][0] == 'E':
+            epoch = int(parts[3][1:].split(".")[0])  # strip leading E
         return (model_num, epoch)
     files.sort(key=extract_nums)
     return files[-1]
